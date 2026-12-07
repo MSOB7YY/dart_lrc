@@ -1,9 +1,11 @@
 // by claude
 part of lrc;
 
-/// Parses the word synced QRC lyrics of QQ Music, either the decrypted xml or its `LyricContent` text alone.
+/// Parses the word synced QRC lyrics of QQ Music, either the decrypted xml or its `LyricContent` text alone,
+/// and the decrypted KRC lyrics of KuGou.
 ///
-/// A line is `[startMS,durationMS]` followed by its words, each one followed by its own `(startMS,durationMS)`.
+/// A line is `[startMS,durationMS]` followed by its words. A QRC word is followed by its own `(startMS,durationMS)`,
+/// a KRC word follows its own `<offsetMS,durationMS,0>`, offset from the line start.
 class QrcParser {
   static const _kXmlContentAttribute = 'LyricContent="';
   static const _ScannedQrcTiming _kNoTiming = (end: -1, startMS: 0, durationMS: 0);
@@ -50,32 +52,39 @@ class QrcParser {
     );
   }
 
-  /// Text after the last word timing is dropped.
+  /// QRC text after the last word timing is dropped, KRC text before the first one.
   static LrcLine _parseLine(String l, int textStart, Duration timestamp, int originalIndex) {
     final parts = <LrcLinePart>[];
     final readableBuffer = StringBuffer();
     final taggedBuffer = StringBuffer();
-    var lastEndMS = 0;
-    var wordStart = textStart;
-    var open = l.indexOf('(', textStart);
-    while (open >= 0) {
-      final (:end, :startMS, :durationMS) = _scanTiming(l, open + 1, 0x29 /* ) */);
-      if (end < 0) {
-        open = l.indexOf('(', open + 1);
-        continue;
+
+    final isKrcLine = textStart < l.length && l.codeUnitAt(textStart) == 0x3C /* < */;
+    if (isKrcLine) {
+      final lineStartMS = timestamp.inMilliseconds;
+      var found = _findKrcWordTiming(l, textStart);
+      while (found.open >= 0) {
+        final timing = found.timing;
+        final next = _findKrcWordTiming(l, timing.end);
+        final wordEnd = next.open >= 0 ? next.open : l.length;
+        final wordStartMS = lineStartMS + timing.startMS;
+        final word = l.substring(timing.end, wordEnd);
+        _addWord(parts, readableBuffer, taggedBuffer, word, wordStartMS, timing.durationMS);
+        found = next;
       }
-      final word = l.substring(wordStart, open);
-      lastEndMS = startMS + durationMS;
-      readableBuffer.write(word);
-      taggedBuffer.write('<${SubtitleParser._msToInlineTimestamp(startMS)}>');
-      taggedBuffer.write(word);
-      parts.add(LrcLinePart(
-        startTimestamp: Duration(milliseconds: startMS),
-        endTimestamp: Duration(milliseconds: lastEndMS),
-        lyrics: word,
-      ));
-      wordStart = end;
-      open = l.indexOf('(', end);
+    } else {
+      var wordStart = textStart;
+      var open = l.indexOf('(', textStart);
+      while (open >= 0) {
+        final (:end, :startMS, :durationMS) = _scanTiming(l, open + 1, 0x29 /* ) */);
+        if (end < 0) {
+          open = l.indexOf('(', open + 1);
+          continue;
+        }
+        final word = l.substring(wordStart, open);
+        _addWord(parts, readableBuffer, taggedBuffer, word, startMS, durationMS);
+        wordStart = end;
+        open = l.indexOf('(', end);
+      }
     }
 
     if (parts.isEmpty) {
@@ -92,6 +101,7 @@ class QrcParser {
       );
     }
 
+    final lastEndMS = parts.last.endTimestamp.inMilliseconds;
     taggedBuffer.write('<${SubtitleParser._msToInlineTimestamp(lastEndMS)}>');
     final readableText = readableBuffer.toString();
     return LrcLine(
@@ -104,6 +114,17 @@ class QrcParser {
       person: null,
       isRTL: LrcParser.isLrcLineRTL(readableText),
     );
+  }
+
+  static void _addWord(List<LrcLinePart> parts, StringBuffer readableBuffer, StringBuffer taggedBuffer, String word, int startMS, int durationMS) {
+    readableBuffer.write(word);
+    taggedBuffer.write('<${SubtitleParser._msToInlineTimestamp(startMS)}>');
+    taggedBuffer.write(word);
+    parts.add(LrcLinePart(
+      startTimestamp: Duration(milliseconds: startMS),
+      endTimestamp: Duration(milliseconds: startMS + durationMS),
+      lyrics: word,
+    ));
   }
 
   static String _extractLyricContent(String content) {
@@ -150,6 +171,30 @@ class QrcParser {
 
     return (end: i + 1, startMS: startMS, durationMS: durationMS);
   }
+
+  static _FoundKrcWordTiming _findKrcWordTiming(String line, int from) {
+    var open = line.indexOf('<', from);
+    while (open >= 0) {
+      final timing = _scanKrcWordTiming(line, open + 1);
+      if (timing.end >= 0) return (open: open, timing: timing);
+      open = line.indexOf('<', open + 1);
+    }
+    return (open: -1, timing: _kNoTiming);
+  }
+
+  /// `offsetMS,durationMS,0>`, the third number is always 0.
+  static _ScannedQrcTiming _scanKrcWordTiming(String s, int start) {
+    final scanned = _scanTiming(s, start, 0x2C /* , */);
+    if (scanned.end < 0) return _kNoTiming;
+    final length = s.length;
+    var i = scanned.end;
+    while (i < length && LyricsParser._isDigit(s.codeUnitAt(i))) {
+      i++;
+    }
+    if (i == scanned.end || i >= length || s.codeUnitAt(i) != 0x3E /* > */) return _kNoTiming;
+    return (end: i + 1, startMS: scanned.startMS, durationMS: scanned.durationMS);
+  }
 }
 
 typedef _ScannedQrcTiming = ({int end, int startMS, int durationMS});
+typedef _FoundKrcWordTiming = ({int open, _ScannedQrcTiming timing});

@@ -90,6 +90,58 @@ void main() {
     expect(lrc.lyrics.map((e) => e.readableText), ['a', 'b']);
   });
 
+  group('krc', () {
+    const content = '[ti:Song]\n[ar:Artist]\n[offset:0]\n[language:eyJjb250ZW50IjpbXX0=]\n'
+        '[1000,2000]<0,300,0>Hello <300,700,0>world\n'
+        '[4000,1500]<0,500,0>今<500,1000,0>日<1500,0,0>？\n'
+        '[6000,1000]<0,400,0>Blinding<400,100,0> <500,500,0>Lights\n'
+        '[8000,1000]plain line';
+
+    test('words are offset from the line start', () {
+      final lrc = QrcParser.parse(content)!;
+      expect(lrc.type, LrcTypes.enhanced);
+      expect(lrc.title, 'Song');
+      expect(lrc.artist, 'Artist');
+      expect(lrc.offset, 0);
+      expect(lrc.tags['language'], 'eyJjb250ZW50IjpbXX0=');
+      final lines = lrc.lyrics.map((e) => (e.timestamp.inMilliseconds, e.type, e.readableText)).toList();
+      expect(lines, [
+        (1000, LrcTypes.enhanced, 'Hello world'),
+        (4000, LrcTypes.enhanced, '今日？'),
+        (6000, LrcTypes.enhanced, 'Blinding Lights'),
+        (8000, LrcTypes.simple, 'plain line'),
+      ]);
+      final parts = lrc.lyrics.take(3).map((line) => line.parts!.map((e) => (e.startTimestamp.inMilliseconds, e.endTimestamp.inMilliseconds, e.lyrics)).toList()).toList();
+      expect(parts, [
+        [(1000, 1300, 'Hello '), (1300, 2000, 'world')],
+        [(4000, 4500, '今'), (4500, 5500, '日'), (5500, 5500, '？')],
+        [(6000, 6400, 'Blinding'), (6400, 6500, ' '), (6500, 7000, 'Lights')],
+      ]);
+      expect(lrc.lyrics.first.lyrics, '<00:01.000>Hello <00:01.300>world<00:02.000>');
+    });
+
+    test('LyricsParser guesses it after tags', () {
+      final lrc = LyricsParser.parse(content)!;
+      expect(lrc.lyrics.first.parts!.map((e) => e.lyrics), ['Hello ', 'world']);
+    });
+
+    test('formatted lrc parses back to the same words', () {
+      final lrc = QrcParser.parse(content)!;
+      final reparsed = Lrc.parse(lrc.format());
+      expect(reparsed.title, lrc.title);
+      expect(reparsed.lyrics.map((e) => e.readableText), lrc.lyrics.map((e) => e.readableText));
+      expect(reparsed.lyrics.map((e) => e.parts?.length), lrc.lyrics.map((e) => e.parts?.length));
+      expect(reparsed.lyrics.first.parts!.last.endTimestamp, const Duration(milliseconds: 2000));
+    });
+
+    test('a < that is not a timing stays in the word, text before the first timing is dropped', () {
+      final first = QrcParser.parse('[0,1000]<0,500,0>a<b<500,500,0>c')!.lyrics.single;
+      expect(first.parts!.map((e) => e.lyrics), ['a<b', 'c']);
+      final second = QrcParser.parse('[0,1000]<x<0,500,0>a')!.lyrics.single;
+      expect(second.parts!.map((e) => e.lyrics), ['a']);
+    });
+  });
+
   test('isValid and parse reject other formats', () {
     const lrcContent = '[00:01.00]line\n[00:02.00]<00:02.00>word<00:03.00>';
     expect(QrcParser.isValid('[1000,2000]a(1000,2000)'), true);

@@ -1,3 +1,7 @@
+## 2.7.0
+
+- `QrcParser` reads the decrypted KRC lyrics of KuGou too (`[startMS,durationMS]<offsetMS,durationMS,0>word`), `LyricsParser` guesses them
+
 ## 2.6.0
 
 - `Lrc.untimedLines` keeps the lines without a timestamp (section headers, notes, empty lines between verses) with the line they are above, `format()` writes them back where they were
