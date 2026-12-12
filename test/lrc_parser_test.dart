@@ -295,6 +295,58 @@ void main() {
       expect(SubtitleParser.detectFormat(content), null);
     });
   });
+
+  group('x- romanization and translation lines', () {
+    test('lines get the romanization then the translation, with their singer', () {
+      const content = '[ti:Song]\n'
+          '[x-romanized:1577:ko-re wa]\n'
+          '[x-translated:1577:This is]\n'
+          '[x-romanized:4000:uta]\n'
+          '[x-translated:4000:A song]\n'
+          '[00:01.577]v1: <00:01.577>コ・<00:02.000>レ<00:02.600>は<00:03.000>\n'
+          '[00:04.00]v2: <00:04.000>う<00:04.500>た<00:05.000>';
+      final lrc = Lrc.parse(content);
+      expect(lrc.type, LrcTypes.enhanced);
+      expect(lrc.tags, {'ti': 'Song'});
+      expect(lrc.lyrics.map((e) => e.readableText), ['コ・レは', 'ko-re wa', 'This is', 'うた', 'uta', 'A song']);
+      expect(lrc.lyrics.map((e) => e.timestamp.inMilliseconds), [1577, 1577, 1577, 4000, 4000, 4000]);
+      expect(lrc.lyrics.map((e) => e.person), [1, 1, 1, 2, 2, 2]);
+      expect(lrc.lyrics.map((e) => e.parts == null), [false, true, true, false, true, true]);
+    });
+
+    test('lines written after the lyrics still match', () {
+      const content = '[00:01.00]a\n'
+          '[00:03.00]b\n'
+          '[x-translated:1000:A]\n'
+          '[x-translated:3000:B]';
+      final lrc = Lrc.parse(content);
+      expect(lrc.lyrics.map((e) => e.readableText), ['a', 'A', 'b', 'B']);
+    });
+
+    test('lines without a lyrics line are dropped, other x- tags stay tags', () {
+      const content = '[x-foo:bar]\r\n'
+          '[x-translated:1000:One]\r\n'
+          '[x-translated:2000:Two]\r\n'
+          '[x-translated:90000:Missing]\r\n'
+          '[x-translated:bad:Bad]\r\n'
+          '[x-translated:2000]\r\n'
+          '[00:01.00]one\r\n'
+          '[00:02.00]two';
+      final lrc = Lrc.parse(content);
+      expect(lrc.tags, {'x-foo': 'bar'});
+      expect(lrc.lyrics.map((e) => e.readableText), ['one', 'One', 'two', 'Two']);
+    });
+
+    test('forUiDisplay highlights them with their line', () {
+      const content = '[x-romanized:1000:uta]\n'
+          '[x-translated:1000:Song]\n'
+          '[00:01.00]<00:01.00>う<00:01.50>た<00:02.00>\n'
+          '[00:05.00]<00:05.00>ね<00:06.00>';
+      final ui = Lrc.parse(content).forUiDisplay(1);
+      expect(ui.uiLyricsLines.map((e) => e.readableText), ['うた', 'uta', 'Song', '', 'ね']);
+      expect(ui.highlightTimestampsMap[const Duration(seconds: 1)], [0, 1, 2]);
+    });
+  });
 }
 
 Lrc _parseLrcFixture(String name) => Lrc.parse(File('test/files/$name').readLrcStringSync());

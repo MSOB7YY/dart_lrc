@@ -213,6 +213,7 @@ class LrcParser {
     final personToIndex = <String, int>{};
     var latestTimestamp = Duration.zero;
     var shouldSortLyrics = false;
+    List<(int, String)>? extraTexts;
 
     // loop thru each lines
     for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
@@ -221,6 +222,11 @@ class LrcParser {
       final tagColonIndex = _tagColonIndex(trimmedLine);
       if (tagColonIndex > 0) {
         final tag = trimmedLine.substring(1, tagColonIndex);
+        if (tag == _kTranslatedTag || tag == _kRomanizedTag) {
+          final extraText = _extraTextOf(trimmedLine, tagColonIndex);
+          if (extraText != null) (extraTexts ??= []).add(extraText);
+          continue;
+        }
         if (tag != _kBackgroundTag && !tags.containsKey(tag)) tags[tag] = _tagValue(trimmedLine, tagColonIndex);
       }
 
@@ -331,6 +337,26 @@ class LrcParser {
       }
     }
 
+    if (extraTexts != null) {
+      final lineByMS = {for (final line in lyrics) line.timestamp.inMilliseconds: line};
+      for (final (ms, text) in extraTexts) {
+        final line = lineByMS[ms];
+        if (line == null) continue;
+        final extraLine = LrcLine(
+          timestamp: line.timestamp,
+          originalIndex: lyrics.length,
+          lyrics: text,
+          readableText: text,
+          type: LrcTypes.simple,
+          parts: null,
+          person: line.person,
+          isRTL: LrcParser.isLrcLineRTL(text),
+        );
+        lyrics.add(extraLine);
+      }
+      shouldSortLyrics = true;
+    }
+
     if (type == LrcTypes.enhanced || type == LrcTypes.extended_enhanced) {
       // extract bg tags
       var bgIndex = content.indexOf(_kBackgroundTagStart);
@@ -420,6 +446,8 @@ class LrcParser {
 
   static const _kBackgroundTag = 'bg';
   static const _kBackgroundTagStart = '[$_kBackgroundTag:';
+  static const _kTranslatedTag = 'x-translated';
+  static const _kRomanizedTag = 'x-romanized';
 
   /// a tag key is lowercase `a-z`, digits, `_` or `-`, so `[Verse 1: Name]` stays a text line.
   static int _tagColonIndex(String l) {
@@ -438,6 +466,24 @@ class LrcParser {
   }
 
   static String _tagValue(String l, int tagColonIndex) => l.substring(tagColonIndex + 1, l.length - 1).trim();
+
+  /// `[x-translated:1577:text]` as (1577, text), 1577 being the start in ms of the line it belongs to.
+  static (int, String)? _extraTextOf(String line, int tagColonIndex) {
+    final msStart = tagColonIndex + 1;
+    final end = line.length - 1;
+    var ms = 0;
+    var i = msStart;
+    while (i < end) {
+      final c = line.codeUnitAt(i);
+      if (c < 0x30 || c > 0x39) break;
+      ms = ms * 10 + c - 0x30;
+      i++;
+    }
+    if (i == msStart || line.codeUnitAt(i) != 0x3A /* : */) return null;
+    final text = line.substring(i + 1, end).trim();
+    if (text.isEmpty) return null;
+    return (ms, text);
+  }
 
   /// replaces the first `[tag:]` line, or adds one at the top. lines end like in [_splitLines].
   static String _setTagLine(String content, String tag, String? value) {

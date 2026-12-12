@@ -1,3 +1,7 @@
+## 2.8.0
+
+- lrc `[x-romanized:ms:text]` and `[x-translated:ms:text]` lines (Mornye exports) become lines sharing the timestamp and singer of the lyrics line that starts at that ms
+
 ## 2.7.0
 
 - `QrcParser` reads the decrypted KRC lyrics of KuGou too (`[startMS,durationMS]<offsetMS,durationMS,0>word`), `LyricsParser` guesses them
