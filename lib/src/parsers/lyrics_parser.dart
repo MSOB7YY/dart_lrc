@@ -42,6 +42,18 @@ class LyricsParser {
     return LrcParser._setTagLine(content, tag, value);
   }
 
+  /// Removes LRC timing and metadata in file order. Other formats return null.
+  static String? stripLrcTimings(String content) {
+    final (format: guess, :hasTimings) = _guessFormat(content);
+    if (hasTimings == false) return null;
+    if (guess != _LyricsFormat.lrc) {
+      if (guess == _LyricsFormat.wlrc) return null;
+      final first = _LRCMultiTimestampParser._findLineTimestamp(content, 0);
+      if (first.end < 0 || guess?.tryParse(content) != null) return null;
+    }
+    return LrcParser._stripTimings(content);
+  }
+
   /// Content starting with text is guessed from its first timing, found by the same pass that rejects plain text.
   static _FormatGuess _guessFormat(String content) {
     final start = LrcParser._contentStart(content);

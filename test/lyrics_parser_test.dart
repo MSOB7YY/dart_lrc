@@ -37,6 +37,55 @@ void main() {
   };
   final contents = {...fixtures, ...edgeCases};
 
+  group('stripLrcTimings', () {
+    test('only LRC fixtures use source order', () {
+      for (final MapEntry(key: name, value: content) in fixtures.entries) {
+        final text = LyricsParser.stripLrcTimings(content);
+        expect(text, name.endsWith('.lrc') ? isNotEmpty : isNull, reason: name);
+      }
+    });
+
+    test('line endings, timestamp precision, repeated timestamps and singer labels', () {
+      for (final eol in ['\n', '\r\n', '\r']) {
+        for (final time in ['0:1', '00:01.2', '00:01.23', '00:01.234', '123:01.234567']) {
+          for (final repeat in ['', '[150:00] ', ' [150:00][200:03]']) {
+            for (final singer in ['', 'v12: ', 'F:']) {
+              final content = [
+                '\uFEFF[ar:Artist]',
+                '[Verse 1: Name]',
+                '[$time]$repeat$singer<$time>One  <150:00>two|dos',
+                '',
+                '',
+                '[Verse 1: Name]',
+                '[00:00]First',
+                'End note',
+                '[200:00]',
+              ].join(eol);
+              final text = LyricsParser.stripLrcTimings(content);
+              expect(text, '[Verse 1: Name]\nOne  two|dos\n\n\n[Verse 1: Name]\nFirst\nEnd note', reason: content);
+            }
+          }
+        }
+      }
+    });
+
+    test('background, translation and romanization tags keep their text in place', () {
+      const content = '[x-translated:2000:Song]\n[00:02]v1:<00:02>歌\n[bg:<00:01>oh<00:02>]\n[x-romanized:2000:uta]';
+      expect(LyricsParser.stripLrcTimings(content), 'Song\n歌\noh\nuta');
+    });
+
+    test('literal brackets, untimed lines and malformed timestamps survive', () {
+      const content = '\uFEFF[Intro]\n[00:02]<3 [x2] <00:bad>\n[bad] note\n[00:01]end';
+      expect(LyricsParser.stripLrcTimings(content), '[Intro]\n<3 [x2] <00:bad>\n[bad] note\nend');
+      expect(LyricsParser.stripLrcTimings('[2x]\nuntimed'), isNull);
+    });
+
+    test('a numeric header can look like subtitles', () {
+      const content = '1. Intro\n[00:02]two\n[00:01]one';
+      expect(LyricsParser.stripLrcTimings(content), '1. Intro\ntwo\none');
+    });
+  });
+
   test('parse matches trying every parser in order', () {
     for (final MapEntry(key: name, value: content) in contents.entries) {
       final expected = _parseByTryingAll(content);

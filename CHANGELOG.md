@@ -1,3 +1,7 @@
+## 2.9.0
+
+- `LyricsParser.stripLrcTimings` keeps the original line order and verse gaps when copying plain lyrics
+
 ## 2.8.0
 
 - lrc `[x-romanized:ms:text]` and `[x-translated:ms:text]` lines (Mornye exports) become lines sharing the timestamp and singer of the lyrics line that starts at that ms

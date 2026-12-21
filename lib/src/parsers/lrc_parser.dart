@@ -571,6 +571,78 @@ class LrcParser {
     return false;
   }
 
+  static String? _stripTimings(String content) {
+    final lines = _splitLines(content);
+    if (lines.isNotEmpty && lines.first.startsWith('\uFEFF')) lines.first = lines.first.substring(1);
+    var hasTiming = false;
+    var count = 0;
+    for (final line in lines) {
+      final trimmed = line.trim();
+      final colon = _tagColonIndex(trimmed);
+      if (colon > 0) {
+        final tag = trimmed.substring(1, colon);
+        if (tag == _kTranslatedTag || tag == _kRomanizedTag) {
+          final extra = _extraTextOf(trimmed, colon);
+          if (extra != null) lines[count++] = _stripWordTimings(extra.$2);
+        } else if (tag == _kBackgroundTag) {
+          final text = _tagValue(trimmed, colon);
+          lines[count++] = _stripWordTimings(text);
+        }
+        continue;
+      }
+
+      var start = 0;
+      while (trimmed.startsWith('[', start)) {
+        final timing = _LRCMultiTimestampParser._scanTimestamp(trimmed, start + 1, 0x5D);
+        if (timing.end < 0) break;
+        start = timing.end;
+        while (start < trimmed.length && _isEmptyCodeUnit(trimmed.codeUnitAt(start))) {
+          start++;
+        }
+      }
+      if (start == 0) {
+        lines[count++] = _stripWordTimings(line);
+        continue;
+      }
+      hasTiming = true;
+      if (start == trimmed.length && count == 0) continue;
+      var text = trimmed.substring(start);
+      final person = _personPrefix(text);
+      if (person != null) {
+        text = text.substring(person.$2).trimLeft();
+      } else if (_isExtendedLine(text)) {
+        text = text.substring(2).trimLeft();
+      }
+      lines[count++] = _stripWordTimings(text);
+    }
+    if (!hasTiming) return null;
+    while (count > 0 && lines[count - 1].isEmpty) {
+      count--;
+    }
+    lines.length = count;
+    return lines.join('\n');
+  }
+
+  static String _stripWordTimings(String text) {
+    StringBuffer? buffer;
+    var start = 0;
+    var open = text.indexOf('<');
+    while (open >= 0) {
+      final timing = _LRCMultiTimestampParser._scanTimestamp(text, open + 1, 0x3E);
+      if (timing.end < 0) {
+        open = text.indexOf('<', open + 1);
+        continue;
+      }
+      buffer ??= StringBuffer();
+      buffer.write(text.substring(start, open));
+      start = timing.end;
+      open = text.indexOf('<', start);
+    }
+    if (buffer == null) return text;
+    if (start < text.length) buffer.write(text.substring(start));
+    return buffer.toString().trim();
+  }
+
   static String cleanPlainLyrics(String input) {
     final regex = RegExp(r'([\r\n]*\[((ti)|(a[rlu])|(by)|([rv]e)|(length)|(offset)|(la)):.+\][\r\n]*)');
     return input.replaceAll(regex, '');
