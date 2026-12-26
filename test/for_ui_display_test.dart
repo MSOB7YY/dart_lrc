@@ -104,6 +104,35 @@ void main() {
     expect(ui.highlightTimestampsMap[const Duration(milliseconds: 2500)], [2]);
   });
 
+  test('a timestamp group resolves to its first main line wherever its background vocals are', () {
+    const roles = ['main', 'translation', 'bg'];
+    LrcLine line(num index, String text) => LrcLine(
+      timestamp: const Duration(seconds: 3),
+      originalIndex: index,
+      lyrics: text,
+      readableText: text,
+      type: LrcTypes.simple,
+      parts: null,
+      person: text == 'bg' ? 0 : null,
+      isRTL: false,
+    );
+    for (final a in roles) {
+      for (final b in ['', ...roles]) {
+        for (final c in ['', ...roles]) {
+          final group = [a, b, c].where((e) => e.isNotEmpty).toList();
+          final lrc = Lrc(type: LrcTypes.simple, lyrics: [for (var i = 0; i < group.length; i++) line(i, group[i])]);
+          final expected = group.indexWhere((e) => e != 'bg');
+          for (final romanized in [false, true]) {
+            final ui = lrc.forUiDisplay(0, romanizer: romanized ? (index, text) => text.toUpperCase() : null);
+            final index = ui.lineResolver.indexAt(3000);
+            final text = index < 0 ? null : ui.uiLyricsLines[index].readableText;
+            expect(text, expected < 0 ? null : group[expected], reason: '$group romanized: $romanized');
+          }
+        }
+      }
+    }
+  });
+
   test('offset, visual delay and stretch apply to lines and words alike', () {
     const content = '[offset:500]\n[00:10.00]<00:10.00>la <00:11.00>la<00:12.00>\n[00:20.00]next';
     final ui = Lrc.parse(content).forUiDisplay(0.8, extraOffsetDuration: const Duration(seconds: 1));
@@ -158,7 +187,7 @@ void main() {
       final resolver = ui.lineResolver;
       final expectedLineIndices = [
         for (final indices in map.values)
-          if (indices.any((index) => !lines[index].isBGLyrics)) indices.first,
+          if (indices.any((index) => !lines[index].isBGLyrics)) indices.firstWhere((index) => !lines[index].isBGLyrics),
       ];
       expect(resolver.lineIndices, expectedLineIndices, reason: name);
       for (var slot = 0; slot < resolver.length; slot++) {

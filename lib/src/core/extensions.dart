@@ -80,9 +80,10 @@ extension LrcExtensions on Lrc {
         parts: _mergeParts(ogItem.parts, partsToUiTimestamp),
       );
       final indicesList = highlightTimestampsMap[lineTimestamp] ??= [];
-      indicesList.add(uiLyricsLines.length);
+      final lineIndex = uiLyricsLines.length;
+      indicesList.add(lineIndex);
       uiLyricsLines.add(newLrcLine);
-      if (!newLrcLine.isBGLyrics && lineTimestamp != latestSlotTimestamp) addSlot(lineTimestamp, indicesList.first);
+      if (!newLrcLine.isBGLyrics && lineTimestamp != latestSlotTimestamp) addSlot(lineTimestamp, lineIndex);
       if (romanizer != null) {
         final romanized = _romanized(newLrcLine, index, lineTimestamp, romanizer);
         if (romanized != null) {

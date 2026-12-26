@@ -67,7 +67,7 @@ void main() {
         final position = Duration(milliseconds: positionMS + LrcLineResolver.kToleranceMS);
         for (var i = lines.length - 1; i >= 0; i--) {
           final line = lines[i];
-          if (line.timestamp <= position && !line.isBGLyrics) return map[line.timestamp]!.first;
+          if (line.timestamp <= position && !line.isBGLyrics) return map[line.timestamp]!.firstWhere((index) => !lines[index].isBGLyrics);
         }
         return -1;
       }

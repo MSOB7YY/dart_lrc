@@ -1,3 +1,7 @@
+## 2.9.1
+
+- `forUiDisplay` resolves to the main line when a background line above it starts at the same time
+
 ## 2.9.0
 
 - `LyricsParser.stripLrcTimings` keeps the original line order and verse gaps when copying plain lyrics
